@@ -110,6 +110,25 @@ tool release changes.
   sources into one uv workspace and fails with `Two workspace members are both named ...` (TEM-159).
 - Verify: `hermes pm status` shows the latest sync receipt with `"outcome": "ok"`.
 
+## Honcho memory provider
+
+- Honcho is no longer in Hermes core: it is the catalog plugin `honcho` (Plastic Labs), installed on
+  the volume at `/opt/data/plugins/honcho`.
+- When `HONCHO_API_KEY` is set, `start.sh` installs it if missing (`hermes plugins install honcho
+  --yes-deps --enable`) and runs `hermes config set memory.provider honcho` before the gateway starts.
+  Never fatal; opt out with `HERMES_HONCHO_SETUP=0`.
+- Railway variables (names only): `HONCHO_API_KEY`, `HONCHO_BASE_URL`. The self-hosted API listens on
+  **port 8000**: `http://honcho-api.railway.internal:8000`. A wrong port does not fail the boot; it only
+  shows up as Honcho calls timing out (TEM-215 found `:8080`).
+- Workspace and AI peer default to `hermes` (the same workspace the Multica agents' Claude Code plugin
+  uses, so memory is shared). Overrides go in `/opt/data/honcho.json` under `hosts.hermes`
+  (`baseUrl`, `workspace`, `aiPeer`), which wins over the env.
+- Verify as `hermes`, with the gateway's env: `hermes memory status` should show `Provider: honcho` and
+  `Status: available ✓`. The gateway log should show `Initializing Honcho client (base_url: ...:8000`.
+- Roll back: set `HERMES_HONCHO_SETUP=0`, remove `provider: honcho` from the `memory:` section of
+  `/opt/data/config.yaml`, then `hermes gateway restart`.
+  Built-in memory (MEMORY.md / USER.md) is unaffected.
+
 ## Release checklist
 
 1. **Scope**: commit/PR and target Railway environment. A base-image bump arrives as a Renovate PR
