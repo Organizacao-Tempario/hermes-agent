@@ -11,7 +11,7 @@ trap cleanup EXIT
 docker volume create "$name" >/dev/null
 docker run -d --name "$name" -v "$name:/opt/data" "$image" >/dev/null
 
-# 1. The service script installs multica + claude (latest) on the volume,
+# 1. The service script installs multica + claude + codex (latest) on the volume,
 #    then parks itself because there is no login (marker + finish 125).
 i=0
 until docker exec "$name" test -e /run/multica-daemon.down 2>/dev/null; do
@@ -31,6 +31,7 @@ docker logs "$name" 2>&1 | grep -q '\[start\] plugins: checking for updates' || 
 # 3. Agent CLIs on the volume, owned by hermes; toolbox on PATH.
 docker exec -u hermes -e HOME=/opt/data "$name" /opt/data/.local/bin/multica version || fail "multica missing"
 docker exec -u hermes -e HOME=/opt/data "$name" /opt/data/.local/bin/claude --version || fail "claude missing"
+docker exec -u hermes -e HOME=/opt/data "$name" /opt/data/.local/bin/codex --version || fail "codex missing"
 for t in /opt/hermes-railway/bin/gh jq yq shellcheck hadolint gitleaks trivy uv railway psql redis-cli sqlite3; do
     docker exec "$name" sh -c "command -v $t >/dev/null" || fail "$t missing"
 done

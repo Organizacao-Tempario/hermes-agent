@@ -1,6 +1,7 @@
 #!/bin/sh
 # shellcheck shell=sh
-# Install or upgrade the Multica CLI and Claude Code CLI to their LATEST
+# Install or upgrade the Multica CLI, Claude Code CLI and OpenAI Codex CLI to
+# their LATEST
 # releases in the hermes user's ~/.local/bin (on the /opt/data volume).
 #
 # Runs as hermes on every start of the multica-daemon s6 service, before the
@@ -70,6 +71,32 @@ update_claude() {
     log "claude: $before -> ${after:-none}"
 }
 
+# --- codex: OpenAI Codex CLI from npm (latest dist-tag) --------------------
+# Installed with --prefix ~/.local, so the launcher lands in ~/.local/bin/codex
+# on the volume next to multica and claude. Codex does not self-update under
+# npm, so this boot-time step is what keeps it current. The service runs us
+# with PATH=/usr/bin:/bin, and npm and codex need the image's node from
+# /usr/local/bin.
+update_codex() {
+    npm_path="/usr/local/bin:$PATH"
+    if ! PATH="$npm_path" command -v npm >/dev/null 2>&1; then
+        log "codex: npm not found; skipping"
+        return 0
+    fi
+    latest="$(PATH="$npm_path" timeout 60 npm view @openai/codex version 2>/dev/null)"
+    current="$(PATH="$npm_path" "$bindir/codex" --version 2>/dev/null | awk '{print $2}')"
+    if [ -n "$latest" ] && [ "$current" = "$latest" ]; then
+        log "codex: $current is the latest"
+        return 0
+    fi
+    PATH="$npm_path" timeout 600 npm install -g "@openai/codex@${latest:-latest}" \
+        --prefix "$HOME/.local" --no-fund --no-audit >/dev/null 2>&1 \
+        || log "codex: npm install failed; keeping ${current:-none}"
+    after="$(PATH="$npm_path" "$bindir/codex" --version 2>/dev/null | awk '{print $2}')"
+    log "codex: ${current:-none} -> ${after:-none}"
+}
+
 update_multica
 update_claude
+update_codex
 exit 0

@@ -35,7 +35,7 @@ RUN set -eu; \
     /opt/hermes-railway/bin/gh --version
 
 # --- Multica daemon + agent CLIs -----------------------------------------
-# multica and claude are NOT baked in: on every start the multica-daemon s6
+# multica, claude and codex are NOT baked in: on every start the multica-daemon s6
 # service installs/upgrades both to their latest releases in the hermes
 # user's ~/.local/bin on the /opt/data volume (bin/update-agent-clis), and
 # both then self-update while running (see s6-rc.d/multica-daemon/run).
