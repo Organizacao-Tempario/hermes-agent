@@ -15,7 +15,7 @@ tool release changes.
 | `Dockerfile` | `FROM nousresearch/hermes-agent:latest`, installs the pinned GitHub CLI (`GH_VERSION`) into `/opt/hermes-railway/bin`, copies `bin/update-agent-clis`, registers the `multica-daemon` s6 service, and sets `CMD` to `start.sh`. multica and claude are **not** baked in |
 | `docker/install-tools.sh` | Build-time agent toolbox. From apt: `jq`, `shellcheck`, `psql`, `redis-cli`, `sqlite3`. Pinned and checksum-verified: `yq`, `hadolint`, `gitleaks`, `trivy`, `uv`/`uvx`, `railway`. `railway` has no upstream checksum |
 | `docker/smoke-test.sh`, `.github/workflows/ci.yml` | CI: shellcheck, hadolint and gitleaks, then image build, a boot smoke test on a fresh volume, and a Trivy report |
-| `bin/update-agent-clis` | Runs as hermes on every service start and installs or upgrades multica, claude and codex to their **latest** releases in `/opt/data/.local/bin` |
+| `bin/update-agent-clis` | Runs as hermes on every service start and installs or upgrades multica and claude to their **latest** releases in `/opt/data/.local/bin` |
 | `start.sh` | Runs `hermes gateway run` once (sets the gateway's durable "running" state on a fresh volume), then `exec sleep infinity` |
 | `s6-rc.d/multica-daemon/{run,finish,type,dependencies.d/base}` | Supervised Multica daemon running as `hermes` |
 | `railway.toml` | Dockerfile builder, `restartPolicyType = "always"` |
@@ -97,15 +97,15 @@ tool release changes.
 
 ## OpenAI Codex CLI (`codex`)
 
-- **Always latest, never pinned.** npm package `@openai/codex`, installed with `--prefix /opt/data/.local`, so
-  the launcher is `/opt/data/.local/bin/codex` on the volume.
-  - On every service start, `update-agent-clis` compares `npm view @openai/codex version` with the
-    installed version and runs `npm install -g` when they differ. Codex does not self-update under npm,
-    so this boot step is what keeps it current. A failure keeps the existing copy.
+- **Baked into the image, pinned.** The `Dockerfile` runs `npm install -g --prefix /opt/hermes-railway
+  @openai/codex@${CODEX_VERSION}`, so the binary is `/opt/hermes-railway/bin/codex`, first on the daemon's PATH.
+  Renovate (npm datasource) opens a PR for each new release, and CI builds and smoke-tests it before merge.
+  To upgrade by hand, bump `ARG CODEX_VERSION`.
 - The Multica daemon detects `codex` on its PATH at start and registers a Codex runtime. Codex still
-  needs its own login (`codex login`, or `OPENAI_API_KEY`). Without one the runtime shows up but its runs fail.
-- To verify: `su -s /bin/sh hermes -c 'HOME=/opt/data PATH=/usr/local/bin:/usr/bin:/bin /opt/data/.local/bin/codex --version'`.
-  The daemon status should list `claude` under `agents`.
+  needs its own login (`codex login` as hermes, or `OPENAI_API_KEY`). Its state lives on the volume
+  (`/opt/data/.codex`) and survives redeploys. Without a login the runtime shows up, but its runs fail.
+- To verify: `su -s /bin/sh hermes -c 'HOME=/opt/data /opt/hermes-railway/bin/codex --version'`.
+- Rollback: revert the bump (or the install block) and redeploy.
 
 ## Plugins (boot-time update)
 
