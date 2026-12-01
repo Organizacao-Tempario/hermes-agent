@@ -36,9 +36,10 @@ RUN set -eu; \
 
 # --- Multica daemon + agent CLIs -----------------------------------------
 # multica, claude and codex are NOT baked in: on every start the multica-daemon s6
-# service installs/upgrades both to their latest releases in the hermes
-# user's ~/.local/bin on the /opt/data volume (bin/update-agent-clis), and
-# both then self-update while running (see s6-rc.d/multica-daemon/run).
+# service installs/upgrades them to their latest releases in the hermes
+# user's ~/.local/bin on the /opt/data volume (bin/update-agent-clis).
+# multica and claude also self-update while running (see
+# s6-rc.d/multica-daemon/run); codex is refreshed only on each start.
 COPY bin/update-agent-clis /opt/hermes-railway/update-agent-clis
 COPY s6-rc.d/multica-daemon /etc/s6-overlay/s6-rc.d/multica-daemon
 RUN chmod 0755 /opt/hermes-railway/update-agent-clis \
