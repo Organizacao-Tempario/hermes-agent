@@ -94,7 +94,18 @@ tool release changes.
   - Claude Code's own auto-updater stays on while it runs.
 - Auth and config live on the volume (`/opt/data/.claude`, `/opt/data/.claude.json`) and survive redeploys.
 - To verify: `su -s /bin/sh hermes -c 'HOME=/opt/data /opt/data/.local/bin/claude --version'`.
-  The daemon status should list `claude` under `agents`.
+
+## OpenAI Codex CLI (`codex`)
+
+- **Baked into the image, pinned.** The `Dockerfile` runs `npm install -g --prefix /opt/hermes-railway
+  @openai/codex@${CODEX_VERSION}`, so the binary is `/opt/hermes-railway/bin/codex`, first on the daemon's PATH.
+  Renovate (npm datasource) opens a PR for each new release, and CI builds and smoke-tests it before merge.
+  To upgrade by hand, bump `ARG CODEX_VERSION`.
+- The Multica daemon detects `codex` on its PATH at start and registers a Codex runtime. Codex still
+  needs its own login (`codex login` as hermes, or `OPENAI_API_KEY`). Its state lives on the volume
+  (`/opt/data/.codex`) and survives redeploys. Without a login the runtime shows up, but its runs fail.
+- To verify: `su -s /bin/sh hermes -c 'HOME=/opt/data /opt/hermes-railway/bin/codex --version'`.
+- Rollback: revert the bump (or the install block) and redeploy.
 
 ## Claude Code plugins and Cloudflare MCP
 
