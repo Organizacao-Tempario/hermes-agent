@@ -8,6 +8,11 @@
 # the daemon auto-updates multica in place, and Claude Code's auto-updater
 # updates claude. Failures are logged but never fatal: an existing copy keeps
 # working if GitHub or the Claude download service is unreachable.
+#
+# It also makes sure the Claude Code plugins every agent needs are installed.
+# Plugins live in ~/.claude on the volume, so a fresh volume needs them
+# installed once; existing installs are left alone (Claude Code updates its
+# marketplaces itself). Opt out with CLAUDE_PLUGINS_SETUP=0.
 set -u
 
 bindir="$HOME/.local/bin"
@@ -70,6 +75,41 @@ update_claude() {
     log "claude: $before -> ${after:-none}"
 }
 
+# --- claude plugins: install missing ones (idempotent) ---------------------
+# Each entry is "<plugin>@<marketplace>|<marketplace source>".
+CLAUDE_PLUGINS="cloudflare@cloudflare|cloudflare/skills"
+
+ensure_claude_plugins() {
+    case "${CLAUDE_PLUGINS_SETUP:-1}" in
+        0|false|FALSE|False|no|NO|No|off|OFF) log "claude plugins: setup disabled"; return 0 ;;
+    esac
+    claude="$bindir/claude"
+    if [ ! -x "$claude" ]; then
+        log "claude plugins: claude missing; skipping"
+        return 0
+    fi
+    installed="$(timeout 120 "$claude" plugin list 2>/dev/null)" || installed=""
+    for entry in $CLAUDE_PLUGINS; do
+        plugin="${entry%%|*}"
+        source="${entry#*|}"
+        market="${plugin#*@}"
+        if printf '%s\n' "$installed" | grep -q "$plugin"; then
+            log "claude plugins: $plugin already installed"
+            continue
+        fi
+        if ! timeout 120 "$claude" plugin marketplace list 2>/dev/null | grep -q "$market"; then
+            timeout 300 "$claude" plugin marketplace add "$source" >/dev/null 2>&1 \
+                || { log "claude plugins: marketplace add $source failed; skipping $plugin"; continue; }
+        fi
+        if timeout 300 "$claude" plugin install "$plugin" >/dev/null 2>&1; then
+            log "claude plugins: installed $plugin"
+        else
+            log "claude plugins: install of $plugin failed; continuing"
+        fi
+    done
+}
+
 update_multica
 update_claude
+ensure_claude_plugins
 exit 0
