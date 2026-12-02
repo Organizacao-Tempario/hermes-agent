@@ -30,6 +30,30 @@ if [ "${HERMES_PLUGINS_UPDATE_ON_BOOT:-1}" != "0" ]; then
         || echo "[start] plugins: update failed (exit $?), continuing with installed versions"
 fi
 
+# Honcho memory provider. Since Honcho left Hermes core it is a catalog plugin
+# that lives on the volume, so a fresh volume (or a redeploy onto one that
+# never had it) would silently fall back to built-in memory only. When
+# HONCHO_API_KEY is set, make sure the plugin is installed and selected as
+# memory.provider BEFORE the gateway starts. Idempotent: an existing install is
+# left alone (the update step above keeps it current). The endpoint comes from
+# the HONCHO_BASE_URL Railway variable (self-hosted honcho-api, port 8000);
+# workspace and AI peer default to "hermes". Optional overrides go in
+# /opt/data/honcho.json (hosts.hermes.*), which wins over the env.
+# Never fatal. Opt out with HERMES_HONCHO_SETUP=0 (e.g. to switch providers).
+if [ -n "${HONCHO_API_KEY:-}" ] && [ "${HERMES_HONCHO_SETUP:-1}" != "0" ]; then
+    if [ ! -d "${HERMES_HOME:-/opt/data}/plugins/honcho" ]; then
+        echo "[start] honcho: installing memory provider plugin"
+        # --yes-deps: no terminal to answer the dependency consent prompt.
+        timeout "${HERMES_PLUGINS_UPDATE_TIMEOUT:-300}" hermes plugins install honcho --yes-deps --enable \
+            || echo "[start] honcho: plugin install failed (exit $?), continuing with built-in memory"
+    fi
+    if [ -d "${HERMES_HOME:-/opt/data}/plugins/honcho" ]; then
+        echo "[start] honcho: selecting as memory provider"
+        hermes config set memory.provider honcho \
+            || echo "[start] honcho: could not set memory.provider (exit $?), continuing"
+    fi
+fi
+
 # Establish the default gateway profile's durable "running" intent. This only
 # does real work on the first boot of a fresh volume: cont-init's profile
 # reconciler auto-starts profiles whose last desired_state was "running", but a

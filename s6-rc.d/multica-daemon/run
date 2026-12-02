@@ -22,6 +22,7 @@
 #   MULTICA_APP_URL           frontend URL for that first login (optional)
 #   MULTICA_DAEMON_DEVICE_NAME, MULTICA_AGENT_RUNTIME_NAME,
 #   MULTICA_DAEMON_MAX_CONCURRENT_TASKS   passed through to the daemon
+#   CLAUDE_PLUGINS_SETUP      0 skips installing Claude Code plugins (default: on)
 #
 # If the service cannot run (disabled / not logged in) it writes a marker and
 # exits 0; ./finish then returns 125 so s6 leaves the slot down instead of
@@ -59,6 +60,7 @@ as_hermes() {
     $drop env -i HOME="$home" USER="$user" LOGNAME="$user" SHELL=/bin/sh \
         LANG="${LANG:-C.UTF-8}" PATH=/usr/bin:/bin \
         HERMES_HOME="${HERMES_HOME:-$home}" \
+        CLAUDE_PLUGINS_SETUP="${CLAUDE_PLUGINS_SETUP:-1}" \
         RW_MULTICA_SERVER_URL="${MULTICA_SERVER_URL:-}" \
         RW_MULTICA_APP_URL="${MULTICA_APP_URL:-}" \
         RW_MULTICA_DAEMON_DEVICE_NAME="${MULTICA_DAEMON_DEVICE_NAME:-}" \

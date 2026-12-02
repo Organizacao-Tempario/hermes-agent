@@ -107,6 +107,19 @@ tool release changes.
 - To verify: `su -s /bin/sh hermes -c 'HOME=/opt/data /opt/hermes-railway/bin/codex --version'`.
 - Rollback: revert the bump (or the install block) and redeploy.
 
+## Claude Code plugins and Cloudflare MCP
+
+- `update-agent-clis` installs missing Claude Code plugins on every boot (today `cloudflare@cloudflare`
+  from the `cloudflare/skills` marketplace) and registers a user-scope MCP server `cloudflare-api`
+  (`https://mcp.cloudflare.com/mcp`) with `Authorization: Bearer ${CLOUDFLARE_API_TOKEN:-}`.
+  Both steps are idempotent and never fatal. Opt out with `CLAUDE_PLUGINS_SETUP=0`.
+- The token is **not** a Railway variable: it is set as `CLOUDFLARE_API_TOKEN` in the Multica custom
+  env of the agents that need it (today the security agents). Claude Code expands the placeholder per run;
+  agents without it see `cloudflare-api` as failed (HTTP 401), which is expected.
+- The plugin's own `cloudflare` MCP server still uses OAuth and cannot authenticate in non-interactive runs.
+- Verify as `hermes`: `claude mcp list` shows `cloudflare-api` connected in a run with the token.
+- Roll back: `claude mcp remove cloudflare-api -s user` and set `CLAUDE_PLUGINS_SETUP=0` before the next boot.
+
 ## Plugins (boot-time update)
 
 - Plugins live on the volume (`/opt/data/plugins`, per profile under `/opt/data/profiles/<name>/plugins`),
@@ -120,6 +133,25 @@ tool release changes.
 - Do not install the same plugin in two profiles: the shared-venv sync puts every profile's plugin
   sources into one uv workspace and fails with `Two workspace members are both named ...` (TEM-159).
 - Verify: `hermes pm status` shows the latest sync receipt with `"outcome": "ok"`.
+
+## Honcho memory provider
+
+- Honcho is no longer in Hermes core: it is the catalog plugin `honcho` (Plastic Labs), installed on
+  the volume at `/opt/data/plugins/honcho`.
+- When `HONCHO_API_KEY` is set, `start.sh` installs it if missing (`hermes plugins install honcho
+  --yes-deps --enable`) and runs `hermes config set memory.provider honcho` before the gateway starts.
+  Never fatal; opt out with `HERMES_HONCHO_SETUP=0`.
+- Railway variables (names only): `HONCHO_API_KEY`, `HONCHO_BASE_URL`. The self-hosted API listens on
+  **port 8000**: `http://honcho-api.railway.internal:8000`. A wrong port does not fail the boot; it only
+  shows up as Honcho calls timing out (TEM-215 found `:8080`).
+- Workspace and AI peer default to `hermes` (the same workspace the Multica agents' Claude Code plugin
+  uses, so memory is shared). Overrides go in `/opt/data/honcho.json` under `hosts.hermes`
+  (`baseUrl`, `workspace`, `aiPeer`), which wins over the env.
+- Verify as `hermes`, with the gateway's env: `hermes memory status` should show `Provider: honcho` and
+  `Status: available ✓`. The gateway log should show `Initializing Honcho client (base_url: ...:8000`.
+- Roll back: set `HERMES_HONCHO_SETUP=0`, remove `provider: honcho` from the `memory:` section of
+  `/opt/data/config.yaml`, then `hermes gateway restart`.
+  Built-in memory (MEMORY.md / USER.md) is unaffected.
 
 ## Release checklist
 
