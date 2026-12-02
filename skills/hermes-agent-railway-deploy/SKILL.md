@@ -96,6 +96,19 @@ tool release changes.
 - To verify: `su -s /bin/sh hermes -c 'HOME=/opt/data /opt/data/.local/bin/claude --version'`.
   The daemon status should list `claude` under `agents`.
 
+## Claude Code plugins and Cloudflare MCP
+
+- `update-agent-clis` installs missing Claude Code plugins on every boot (today `cloudflare@cloudflare`
+  from the `cloudflare/skills` marketplace) and registers a user-scope MCP server `cloudflare-api`
+  (`https://mcp.cloudflare.com/mcp`) with `Authorization: Bearer ${CLOUDFLARE_API_TOKEN:-}`.
+  Both steps are idempotent and never fatal. Opt out with `CLAUDE_PLUGINS_SETUP=0`.
+- The token is **not** a Railway variable: it is set as `CLOUDFLARE_API_TOKEN` in the Multica custom
+  env of the agents that need it (today the security agents). Claude Code expands the placeholder per run;
+  agents without it see `cloudflare-api` as failed (HTTP 401), which is expected.
+- The plugin's own `cloudflare` MCP server still uses OAuth and cannot authenticate in non-interactive runs.
+- Verify as `hermes`: `claude mcp list` shows `cloudflare-api` connected in a run with the token.
+- Roll back: `claude mcp remove cloudflare-api -s user` and set `CLAUDE_PLUGINS_SETUP=0` before the next boot.
+
 ## Plugins (boot-time update)
 
 - Plugins live on the volume (`/opt/data/plugins`, per profile under `/opt/data/profiles/<name>/plugins`),

@@ -13,6 +13,14 @@
 # Plugins live in ~/.claude on the volume, so a fresh volume needs them
 # installed once; existing installs are left alone (Claude Code updates its
 # marketplaces itself). Opt out with CLAUDE_PLUGINS_SETUP=0.
+#
+# With the plugins it registers a user-scope MCP server, cloudflare-api, that
+# authenticates to the Cloudflare MCP endpoint with an API token instead of
+# OAuth (agent runs are non-interactive, so OAuth can never finish). The
+# config stores the literal ${CLOUDFLARE_API_TOKEN:-} placeholder, which Claude
+# Code expands per run: agents whose Multica custom env sets the token are
+# authenticated, all others see the server as failed (HTTP 401). The token
+# value is never written to disk by this script.
 set -u
 
 bindir="$HOME/.local/bin"
@@ -109,7 +117,30 @@ ensure_claude_plugins() {
     done
 }
 
+# --- claude MCP: Cloudflare with API token auth (idempotent) --------------
+ensure_cloudflare_mcp() {
+    case "${CLAUDE_PLUGINS_SETUP:-1}" in
+        0|false|FALSE|False|no|NO|No|off|OFF) return 0 ;;
+    esac
+    claude="$bindir/claude"
+    [ -x "$claude" ] || return 0
+    if grep -q '"cloudflare-api"' "$HOME/.claude.json" 2>/dev/null; then
+        log "claude mcp: cloudflare-api already configured"
+        return 0
+    fi
+    # The placeholder must reach the config unexpanded.
+    # shellcheck disable=SC2016
+    if timeout 120 "$claude" mcp add --scope user --transport http \
+        cloudflare-api https://mcp.cloudflare.com/mcp \
+        --header 'Authorization: Bearer ${CLOUDFLARE_API_TOKEN:-}' >/dev/null 2>&1; then
+        log "claude mcp: added cloudflare-api (token from CLOUDFLARE_API_TOKEN)"
+    else
+        log "claude mcp: adding cloudflare-api failed; continuing"
+    fi
+}
+
 update_multica
 update_claude
 ensure_claude_plugins
+ensure_cloudflare_mcp
 exit 0
