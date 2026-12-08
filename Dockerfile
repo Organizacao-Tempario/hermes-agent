@@ -46,6 +46,21 @@ RUN npm install -g --prefix /opt/hermes-railway --no-fund --no-audit "@openai/co
  && npm cache clean --force \
  && /opt/hermes-railway/bin/codex --version
 
+# --- MongoDB MCP server ----------------------------------------------------
+# Baked into the image (npm, pinned; Renovate opens a PR per release) so the
+# Claude Code MCP server "mongodb" starts instantly and never depends on an
+# npx cache on the volume. bin/mongodb-mcp is the launcher Claude Code runs:
+# it loads the Atlas service account from ~/.config/mongodb-mcp/env on the
+# volume (never baked in) and defaults to read-only. update-agent-clis
+# registers it as a user-scope MCP server.
+# renovate: datasource=npm depName=mongodb-mcp-server
+ARG MONGODB_MCP_VERSION=3.4.0
+COPY bin/mongodb-mcp /opt/hermes-railway/bin/mongodb-mcp
+RUN npm install -g --prefix /opt/hermes-railway --no-fund --no-audit "mongodb-mcp-server@${MONGODB_MCP_VERSION}" \
+ && npm cache clean --force \
+ && chmod 0755 /opt/hermes-railway/bin/mongodb-mcp \
+ && /opt/hermes-railway/bin/mongodb-mcp-server --version
+
 # --- Multica daemon + agent CLIs -----------------------------------------
 # multica and claude are NOT baked in: on every start the multica-daemon s6
 # service installs/upgrades both to their latest releases in the hermes

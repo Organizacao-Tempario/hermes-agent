@@ -23,7 +23,7 @@ jobs:
         run: |
           shellcheck --version
           shellcheck -s sh s6-rc.d/multica-daemon/run s6-rc.d/multica-daemon/finish \
-            bin/update-agent-clis docker/install-tools.sh docker/smoke-test.sh start.sh
+            bin/update-agent-clis bin/mongodb-mcp docker/install-tools.sh docker/smoke-test.sh start.sh
       - name: hadolint
         uses: hadolint/hadolint-action@v3.1.0
         with:

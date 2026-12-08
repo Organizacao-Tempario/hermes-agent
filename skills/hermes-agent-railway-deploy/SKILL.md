@@ -120,6 +120,21 @@ tool release changes.
 - Verify as `hermes`: `claude mcp list` shows `cloudflare-api` connected in a run with the token.
 - Roll back: `claude mcp remove cloudflare-api -s user` and set `CLAUDE_PLUGINS_SETUP=0` before the next boot.
 
+## MongoDB / Atlas MCP
+
+- The image bakes `mongodb-mcp-server` (npm, pinned by `ARG MONGODB_MCP_VERSION`, Renovate bumps it)
+  into `/opt/hermes-railway`, plus the launcher `/opt/hermes-railway/bin/mongodb-mcp`.
+- `update-agent-clis` registers it as the user-scope MCP server `mongodb` (stdio, command = launcher).
+  Idempotent; skipped if a `mongodb` server already exists. Opt out with `CLAUDE_PLUGINS_SETUP=0`.
+- Credentials are an Atlas service account, kept only on the volume in `~/.config/mongodb-mcp/env`
+  (chmod 600, `MDB_MCP_API_CLIENT_ID` / `MDB_MCP_API_CLIENT_SECRET`). No editor needed:
+  `su -s /bin/sh hermes -c 'HOME=/opt/data /opt/hermes-railway/bin/mongodb-mcp set-credentials'`.
+  Vars set in the process env (e.g. a Multica custom env) also work.
+- Read-only by default (`MDB_MCP_READ_ONLY=true`); add `export MDB_MCP_READ_ONLY=false` to the env file
+  to allow writes. The Atlas API access list must include the server's egress IP.
+- Verify as `hermes`: `claude mcp get mongodb` shows Connected; `/mcp` lists `atlas-*` tools.
+- Roll back: `claude mcp remove mongodb -s user`; revert the Dockerfile block and redeploy.
+
 ## Plugins (boot-time update)
 
 - Plugins live on the volume (`/opt/data/plugins`, per profile under `/opt/data/profiles/<name>/plugins`),

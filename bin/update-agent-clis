@@ -21,6 +21,12 @@
 # Code expands per run: agents whose Multica custom env sets the token are
 # authenticated, all others see the server as failed (HTTP 401). The token
 # value is never written to disk by this script.
+#
+# It also registers a user-scope stdio MCP server, mongodb, that runs the
+# image's /opt/hermes-railway/bin/mongodb-mcp launcher. Atlas credentials are
+# read by the launcher from ~/.config/mongodb-mcp/env (fill it with
+# `mongodb-mcp set-credentials`); until then the server starts without Atlas
+# tools.
 set -u
 
 bindir="$HOME/.local/bin"
@@ -139,8 +145,29 @@ ensure_cloudflare_mcp() {
     fi
 }
 
+# --- claude MCP: MongoDB / Atlas via the image launcher (idempotent) ------
+ensure_mongodb_mcp() {
+    case "${CLAUDE_PLUGINS_SETUP:-1}" in
+        0|false|FALSE|False|no|NO|No|off|OFF) return 0 ;;
+    esac
+    claude="$bindir/claude"
+    launcher=/opt/hermes-railway/bin/mongodb-mcp
+    [ -x "$claude" ] || return 0
+    [ -x "$launcher" ] || { log "claude mcp: $launcher missing; skipping mongodb"; return 0; }
+    if grep -q '"mongodb"' "$HOME/.claude.json" 2>/dev/null; then
+        log "claude mcp: mongodb already configured"
+        return 0
+    fi
+    if timeout 120 "$claude" mcp add --scope user mongodb -- "$launcher" >/dev/null 2>&1; then
+        log "claude mcp: added mongodb (credentials from ~/.config/mongodb-mcp/env)"
+    else
+        log "claude mcp: adding mongodb failed; continuing"
+    fi
+}
+
 update_multica
 update_claude
 ensure_claude_plugins
 ensure_cloudflare_mcp
+ensure_mongodb_mcp
 exit 0

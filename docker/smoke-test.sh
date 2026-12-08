@@ -34,6 +34,8 @@ docker exec -u hermes -e HOME=/opt/data "$name" /opt/data/.local/bin/claude --ve
 docker exec -u hermes -e HOME=/opt/data "$name" /opt/hermes-railway/bin/codex --version || fail "codex missing"
 docker exec -u hermes -e HOME=/opt/data "$name" /opt/data/.local/bin/claude plugin list | grep -q 'cloudflare@cloudflare' || fail "cloudflare plugin missing"
 docker exec "$name" jq -e '.mcpServers["cloudflare-api"].headers.Authorization == "Bearer ${CLOUDFLARE_API_TOKEN:-}"' /opt/data/.claude.json >/dev/null || fail "cloudflare-api MCP server missing"
+docker exec "$name" jq -e '.mcpServers.mongodb.command == "/opt/hermes-railway/bin/mongodb-mcp"' /opt/data/.claude.json >/dev/null || fail "mongodb MCP server missing"
+docker exec -u hermes -e HOME=/opt/data "$name" /opt/hermes-railway/bin/mongodb-mcp-server --version || fail "mongodb-mcp-server missing"
 
 for t in /opt/hermes-railway/bin/gh jq yq shellcheck hadolint gitleaks trivy uv railway psql redis-cli sqlite3; do
     docker exec "$name" sh -c "command -v $t >/dev/null" || fail "$t missing"
