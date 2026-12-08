@@ -18,6 +18,20 @@
       "labels": [
         "base-image"
       ]
+    },
+    {
+      "description": "Railway CLI: minor/patch releases merge on green CI so agents keep a current CLI; majors still get a reviewed PR.",
+      "matchPackageNames": [
+        "railwayapp/cli"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "automerge": true,
+      "labels": [
+        "railway-cli"
+      ]
     }
   ],
   "customManagers": [

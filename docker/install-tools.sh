@@ -25,7 +25,7 @@ TRIVY_VERSION="${TRIVY_VERSION:-v0.76.2}"
 # renovate: datasource=github-releases depName=astral-sh/uv
 UV_VERSION="${UV_VERSION:-0.13.10}"
 # renovate: datasource=github-releases depName=railwayapp/cli
-RAILWAY_VERSION="${RAILWAY_VERSION:-v5.76.2}"
+RAILWAY_VERSION="${RAILWAY_VERSION:-v5.79.0}"
 # renovate: datasource=github-tags depName=mongodb/mongo-tools
 MONGO_TOOLS_VERSION="${MONGO_TOOLS_VERSION:-100.20.1}"
 # renovate: datasource=github-releases depName=mongodb-js/mongosh extractVersion=^v(?<version>.*)$
