@@ -5,7 +5,8 @@ FROM nousresearch/hermes-agent:latest@sha256:ef0650d523ee1b5ab32c779acabc446d993
 
 # --- Agent toolbox ----------------------------------------------------------
 # jq, shellcheck, psql, redis-cli, sqlite3 (apt) + yq, hadolint, gitleaks,
-# trivy, uv, railway (pinned, checksum-verified releases). See the script.
+# trivy, uv, railway, mongodump, mongorestore, mongosh (pinned,
+# checksum-verified releases). See the script.
 COPY docker/install-tools.sh /tmp/install-tools.sh
 RUN sh /tmp/install-tools.sh /usr/local/bin && rm /tmp/install-tools.sh
 
