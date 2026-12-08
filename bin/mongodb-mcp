@@ -1,0 +1,65 @@
+#!/bin/sh
+# shellcheck shell=sh
+# Launcher for the MongoDB MCP server (Atlas + MongoDB tools) used by Claude
+# Code. Registered as the user-scope MCP server "mongodb" by update-agent-clis.
+#
+# Credentials never live in ~/.claude.json: they are read from a hermes-only
+# env file on the volume (default ~/.config/mongodb-mcp/env, chmod 600), or
+# from the process environment (e.g. a Multica agent custom env):
+#   MDB_MCP_API_CLIENT_ID, MDB_MCP_API_CLIENT_SECRET   Atlas service account
+#   MDB_MCP_CONNECTION_STRING                          optional direct cluster
+# Read-only by default; set MDB_MCP_READ_ONLY=false in the env file to allow
+# writes.
+#
+#   mongodb-mcp set-credentials   prompt for the Atlas service account (input
+#                                 hidden) and write the env file; no editor
+#                                 needed
+#   mongodb-mcp [args...]         run the MCP server over stdio
+set -eu
+
+envfile="${MDB_MCP_ENV_FILE:-$HOME/.config/mongodb-mcp/env}"
+server="${MDB_MCP_SERVER_BIN:-/opt/hermes-railway/bin/mongodb-mcp-server}"
+
+set_credentials() {
+    printf 'Atlas client ID: ' >&2
+    IFS= read -r id
+    printf 'Atlas client secret (hidden): ' >&2
+    if [ -t 0 ]; then stty -echo; fi
+    IFS= read -r secret || true
+    if [ -t 0 ]; then stty echo; fi
+    printf '\n' >&2
+    if [ -z "$id" ] || [ -z "$secret" ]; then
+        echo "client ID and secret are required" >&2
+        exit 1
+    fi
+    case "$id$secret" in
+        *"'"*) echo "values must not contain single quotes" >&2; exit 1 ;;
+    esac
+    umask 077
+    mkdir -p "$(dirname "$envfile")"
+    tmp="$envfile.tmp.$$"
+    {
+        echo "# MongoDB Atlas service account for the MongoDB MCP server."
+        echo "# Written by 'mongodb-mcp set-credentials'. Keep chmod 600."
+        printf "export MDB_MCP_API_CLIENT_ID='%s'\n" "$id"
+        printf "export MDB_MCP_API_CLIENT_SECRET='%s'\n" "$secret"
+        if [ -f "$envfile" ]; then
+            grep -v -e '^export MDB_MCP_API_CLIENT_ID=' -e '^export MDB_MCP_API_CLIENT_SECRET=' \
+                -e '^# MongoDB Atlas service account' -e "^# Written by 'mongodb-mcp" \
+                -e '^# Fill in the values' -e '^# Keep this file' "$envfile" || true
+        fi
+    } > "$tmp"
+    chmod 600 "$tmp"
+    mv -f "$tmp" "$envfile"
+    echo "saved to $envfile; start a new Claude session to pick it up" >&2
+}
+
+if [ "${1:-}" = set-credentials ]; then
+    set_credentials
+    exit 0
+fi
+
+# shellcheck disable=SC1090
+[ -f "$envfile" ] && . "$envfile"
+export MDB_MCP_READ_ONLY="${MDB_MCP_READ_ONLY:-true}"
+exec "$server" "$@"
