@@ -38,6 +38,9 @@ docker exec "$name" jq -e '.mcpServers["cloudflare-api"].headers.Authorization =
 for t in /opt/hermes-railway/bin/gh jq yq shellcheck hadolint gitleaks trivy uv railway psql redis-cli sqlite3; do
     docker exec "$name" sh -c "command -v $t >/dev/null" || fail "$t missing"
 done
+for t in mongodump mongorestore mongosh; do
+    docker exec -u hermes -e HOME=/opt/data "$name" "$t" --version || fail "$t missing"
+done
 [ "$(docker exec "$name" stat -c %U /opt/data/.local/bin/multica)" = hermes ] || fail "multica not owned by hermes"
 
 # 4. The s6 slot exists and is down (not crash-looping). s6 tools live in
