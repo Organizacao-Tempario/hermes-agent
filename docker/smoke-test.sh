@@ -37,6 +37,17 @@ docker exec "$name" jq -e '.mcpServers["cloudflare-api"].headers.Authorization =
 docker exec "$name" jq -e '.mcpServers.mongodb.command == "/opt/hermes-railway/bin/mongodb-mcp"' /opt/data/.claude.json >/dev/null || fail "mongodb MCP server missing"
 docker exec -u hermes -e HOME=/opt/data "$name" /opt/hermes-railway/bin/mongodb-mcp-server --version || fail "mongodb-mcp-server missing"
 
+# 3b. Honcho key sync writes the Claude key into the volume config, owned by
+#     hermes, mode 600, without echoing it; re-running is a no-op.
+docker exec -e HONCHO_CLAUDE_API_KEY=smoke-key -e HONCHO_BASE_URL=http://honcho.invalid:8000 \
+    "$name" /opt/hermes-railway/honcho-key-sync hermes 2>&1 | grep -q 'claude code key updated' || fail "honcho key sync did not write"
+docker exec "$name" jq -e '.hosts.claude_code.apiKey == "smoke-key" and .hosts.claude_code.baseUrl == "http://honcho.invalid:8000"' \
+    /opt/data/.honcho/config.json >/dev/null || fail "honcho config not written"
+[ "$(docker exec "$name" stat -c '%U %a' /opt/data/.honcho/config.json)" = "hermes 600" ] || fail "honcho config owner/mode wrong"
+docker exec -e HONCHO_CLAUDE_API_KEY=smoke-key "$name" /opt/hermes-railway/honcho-key-sync hermes 2>&1 | grep -q 'already current' || fail "honcho key sync not idempotent"
+docker exec -e HONCHO_CLAUDE_API_KEY=smoke-key "$name" /opt/hermes-railway/honcho-key-sync hermes 2>&1 | grep -q smoke-key && fail "honcho key sync leaked the key"
+docker exec "$name" rm -rf /opt/data/.honcho
+
 for t in /opt/hermes-railway/bin/gh jq yq shellcheck hadolint gitleaks trivy uv railway psql redis-cli sqlite3; do
     docker exec "$name" sh -c "command -v $t >/dev/null" || fail "$t missing"
 done

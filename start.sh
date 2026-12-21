@@ -54,6 +54,15 @@ if [ -n "${HONCHO_API_KEY:-}" ] && [ "${HERMES_HONCHO_SETUP:-1}" != "0" ]; then
     fi
 fi
 
+# Honcho keys: honcho-api enforces auth, so each client needs its own JWT.
+# Railway holds them (HONCHO_API_KEY for Hermes core, HONCHO_CLAUDE_API_KEY
+# for the Claude Code plugin); copy them into the volume's config files before
+# the gateway and agents read them. Never fatal, never prints keys.
+if [ "${HERMES_HONCHO_KEY_SYNC:-1}" != "0" ]; then
+    /opt/hermes-railway/honcho-key-sync hermes \
+        || echo "[start] honcho: key sync failed (exit $?), continuing"
+fi
+
 # Establish the default gateway profile's durable "running" intent. This only
 # does real work on the first boot of a fresh volume: cont-init's profile
 # reconciler auto-starts profiles whose last desired_state was "running", but a

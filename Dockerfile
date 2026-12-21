@@ -67,8 +67,10 @@ RUN npm install -g --prefix /opt/hermes-railway --no-fund --no-audit "mongodb-mc
 # user's ~/.local/bin on the /opt/data volume (bin/update-agent-clis), and
 # both then self-update while running (see s6-rc.d/multica-daemon/run).
 COPY bin/update-agent-clis /opt/hermes-railway/update-agent-clis
+COPY bin/honcho-key-sync /opt/hermes-railway/honcho-key-sync
 COPY s6-rc.d/multica-daemon /etc/s6-overlay/s6-rc.d/multica-daemon
 RUN chmod 0755 /opt/hermes-railway/update-agent-clis \
+               /opt/hermes-railway/honcho-key-sync \
                /etc/s6-overlay/s6-rc.d/multica-daemon/run \
                /etc/s6-overlay/s6-rc.d/multica-daemon/finish \
  && touch /etc/s6-overlay/s6-rc.d/user/contents.d/multica-daemon

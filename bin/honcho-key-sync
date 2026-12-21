@@ -1,0 +1,111 @@
+#!/bin/sh
+# Sync Honcho API keys from Railway variables into the config files on the
+# /opt/data volume, so a redeploy (or a fresh volume) always runs with the keys
+# Railway holds instead of whatever was last hand-edited on the volume.
+#
+# Why: honcho-api runs with AUTH_USE_AUTH=true, so every client needs a JWT
+# minted from AUTH_JWT_SECRET (never the secret itself). Two clients live on
+# this server and both read files on the volume, not the container env:
+#   - Hermes core memory plugin: $HERMES_HOME/honcho.json, hosts.hermes.apiKey
+#     (wins over the HONCHO_API_KEY env var).
+#   - Claude Code honcho plugin: $HOME/.honcho/config.json,
+#     hosts.claude_code.apiKey. The multica daemon runs agents with `env -i`,
+#     so the container env never reaches it; the file is the only channel.
+#
+# Env (Railway service variables):
+#   HONCHO_API_KEY          JWT for Hermes core   -> honcho.json (if it exists)
+#   HONCHO_CLAUDE_API_KEY   JWT for Claude Code   -> .honcho/config.json
+#   HONCHO_CLAUDE_BASE_URL  Claude baseUrl when the file has none
+#                           (default: HONCHO_BASE_URL)
+#
+# Only keys present in the env are written; other fields are left alone.
+# Idempotent, never fatal, never prints key values.
+# Usage: honcho-key-sync [OWNER]   (default owner: hermes)
+set -u
+owner="${1:-hermes}"
+home="${HERMES_HOME:-/opt/data}"
+log() { echo "[honcho-key-sync] $*" >&2; }
+
+if [ -z "${HONCHO_API_KEY:-}" ] && [ -z "${HONCHO_CLAUDE_API_KEY:-}" ]; then
+    log "no HONCHO_API_KEY / HONCHO_CLAUDE_API_KEY set; nothing to do"
+    exit 0
+fi
+
+HONCHO_SYNC_HOME="$home" python3 - <<'EOF' || log "sync failed (exit $?); continuing"
+import json
+import os
+import sys
+
+home = os.environ["HONCHO_SYNC_HOME"]
+
+
+def log(msg):
+    print(f"[honcho-key-sync] {msg}", file=sys.stderr)
+
+
+def load(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return None
+
+
+def save(path, data):
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    tmp = f"{path}.tmp.{os.getpid()}"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+core_key = os.environ.get("HONCHO_API_KEY", "")
+if core_key:
+    path = os.path.join(home, "honcho.json")
+    cfg = load(path)
+    if cfg is None:
+        log("honcho.json absent; Hermes core reads HONCHO_API_KEY from env")
+    else:
+        host = cfg.setdefault("hosts", {}).setdefault("hermes", {})
+        if host.get("apiKey") == core_key:
+            log("hermes core key already current")
+        else:
+            host["apiKey"] = core_key
+            save(path, cfg)
+            log("hermes core key updated")
+
+claude_key = os.environ.get("HONCHO_CLAUDE_API_KEY", "")
+if claude_key:
+    path = os.path.join(home, ".honcho", "config.json")
+    cfg = load(path) or {"schemaVersion": 2}
+    host = cfg.setdefault("hosts", {}).setdefault("claude_code", {"schemaVersion": 2})
+    base = os.environ.get("HONCHO_CLAUDE_BASE_URL") or os.environ.get("HONCHO_BASE_URL")
+    changed = False
+    if host.get("apiKey") != claude_key:
+        host["apiKey"] = claude_key
+        changed = True
+    for field, default in (
+        ("baseUrl", base),
+        ("workspace", "hermes"),
+        ("peerName", "user"),
+        ("aiPeer", "claude"),
+    ):
+        if default and not host.get(field):
+            host[field] = default
+            changed = True
+    if changed:
+        save(path, cfg)
+        log("claude code key updated")
+    else:
+        log("claude code key already current")
+EOF
+
+# Files are written as root at boot; hand them back to the runtime user.
+if [ "$(id -u)" = 0 ]; then
+    for f in "$home/honcho.json" "$home/.honcho" "$home/.honcho/config.json"; do
+        [ -e "$f" ] && chown "$owner:$owner" "$f" 2>/dev/null
+    done
+fi
+exit 0
