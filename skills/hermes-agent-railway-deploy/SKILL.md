@@ -78,8 +78,8 @@ tool release changes.
 ## GitHub CLI (`gh`)
 
 - `/opt/hermes-railway/bin/gh` is pinned by `ARG GH_VERSION` and checksum-verified. To upgrade, bump the version and redeploy.
-- Daemon PATH order: `/opt/hermes-railway/bin` (gh) → `/opt/data/.local/bin` (latest multica, claude) → `/opt/hermes/bin` → `/usr/local/bin`.
-  The image's gh therefore wins over the old gh symlink on the volume.
+- Daemon PATH order: `/opt/data/.local/bin` (latest multica, claude, GitHub App `gh` wrapper) → `/opt/hermes-railway/bin` (image gh) → `/opt/hermes/bin` → `/usr/local/bin`.
+  The wrapper therefore wins and calls the image's gh with a GitHub App token. Without a wrapper on the volume, the image's gh is used.
 - Auth lives on the volume (`/opt/data/.config/gh`). Set it up once as hermes with
   `su -s /bin/sh hermes -c 'HOME=/opt/data gh auth login'`, or export `GH_TOKEN` in `/opt/data/.profile`.
   Railway variables do **not** reach agent runs because the daemon starts with `env -i`.
@@ -98,7 +98,8 @@ tool release changes.
 ## OpenAI Codex CLI (`codex`)
 
 - **Baked into the image, pinned.** The `Dockerfile` runs `npm install -g --prefix /opt/hermes-railway
-  @openai/codex@${CODEX_VERSION}`, so the binary is `/opt/hermes-railway/bin/codex`, first on the daemon's PATH.
+  @openai/codex@${CODEX_VERSION}`, so the binary is `/opt/hermes-railway/bin/codex`.
+  A `codex` in the volume's `/opt/data/.local/bin` comes first on the daemon's PATH and shadows this pinned one.
   Renovate (npm datasource) opens a PR for each new release, and CI builds and smoke-tests it before merge.
   To upgrade by hand, bump `ARG CODEX_VERSION`.
 - The Multica daemon detects `codex` on its PATH at start and registers a Codex runtime. Codex still
