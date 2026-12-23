@@ -52,7 +52,8 @@ updater=/opt/hermes-railway/update-agent-clis
 # sourced so operator exports such as RAILWAY_TOKEN reach agent runs, as they
 # did when the daemon was started from a login shell. Explicit Railway values
 # for the MULTICA_* knobs below win over ~/.profile. ~/.local/bin (latest
-# multica + claude) comes first, after /opt/hermes-railway/bin (image gh).
+# multica + claude, GitHub App gh wrapper) comes first, before
+# /opt/hermes-railway/bin (image gh, which the wrapper calls).
 if [ "$(id -u)" = 0 ]; then drop="s6-setuidgid $user"; else drop=""; fi
 as_hermes() {
     # SC2016: the inner script is meant to expand in the hermes shell.
@@ -68,7 +69,7 @@ as_hermes() {
         RW_MULTICA_DAEMON_MAX_CONCURRENT_TASKS="${MULTICA_DAEMON_MAX_CONCURRENT_TASKS:-}" \
         /bin/sh -c '
             [ -f "$HOME/.profile" ] && . "$HOME/.profile"
-            export PATH="/opt/hermes-railway/bin:$HOME/.local/bin:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/bin:$PATH"
+            export PATH="$HOME/.local/bin:/opt/hermes-railway/bin:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/bin:$PATH"
             for v in MULTICA_SERVER_URL MULTICA_APP_URL MULTICA_DAEMON_DEVICE_NAME \
                      MULTICA_AGENT_RUNTIME_NAME MULTICA_DAEMON_MAX_CONCURRENT_TASKS; do
                 eval "rw=\${RW_$v}; unset RW_$v"

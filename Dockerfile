@@ -13,8 +13,8 @@ RUN sh /tmp/install-tools.sh /usr/local/bin && rm /tmp/install-tools.sh
 # --- GitHub CLI -----------------------------------------------------------
 # Pinned + checksum-verified. Auth state lives on the volume
 # (/opt/data/.config/gh), so `gh auth login` as hermes survives redeploys.
-# Installed to /opt/hermes-railway/bin, which the daemon puts first on PATH so
-# it wins over the older gh symlink on the volume's ~/.local/bin.
+# Installed to /opt/hermes-railway/bin, which comes after the volume's
+# ~/.local/bin on the daemon's PATH so the GitHub App gh wrapper there wins.
 ARG TARGETARCH
 # renovate: datasource=github-releases depName=cli/cli extractVersion=^v(?<version>.*)$
 ARG GH_VERSION=2.106.0
